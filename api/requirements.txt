@@ -1,0 +1,5 @@
+# The new website's API: the app's own packages plus a small web server.
+-r ../requirements.txt
+fastapi==0.168.0
+uvicorn==0.56.0
+python-multipart==0.0.34

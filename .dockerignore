@@ -1,0 +1,11 @@
+.git
+.env
+.env.*
+.venv
+**/__pycache__
+web/node_modules
+web/dist
+app/sessions
+results
+.streamlit/secrets.toml
+docs/hardening/tester-packets/key.json
