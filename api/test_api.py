@@ -18,7 +18,8 @@ tools._load_index = lambda: None
 tools.search_drug_label = lambda question: {"results": []}
 tools.FUNCTIONS["search_drug_label"] = tools.search_drug_label
 
-from api.server import app, MAX_CHARS, MAX_PHOTOS  # noqa: E402
+from api.core import MAX_CHARS, MAX_PHOTOS  # noqa: E402
+from api.server import app  # noqa: E402
 
 c = TestClient(app)
 
@@ -51,5 +52,29 @@ assert c.post("/api/bottles", data={"session": sid}, files={"photos": ("a.png", 
 assert c.post("/api/bottles", data={"session": sid, "sample": ",".join(map(str, range(MAX_PHOTOS + 1)))}).status_code == 400
 assert c.get("/api/samples/..-app/0").status_code == 404
 assert c.get("/api/samples/testers-t05/999").status_code == 404
+
+# The Streamlit host's door (web/streamlit_app.py) uses the same logic through core.handle
+import base64  # noqa: E402
+
+from api import core  # noqa: E402
+
+st_start = core.handle("start", {"patient": "p001"})
+assert st_start["plan"]["samples"][0]["url"].startswith("data:image/jpeg;base64,"), "Streamlit gets inline thumbnails"
+png = (core.ROOT / core.samples("p001")[0]["path"]).read_bytes()
+r = core.handle("bottles", {"session": st_start["session"], "sample": [1],
+                            "photos": ["data:image/png;base64," + base64.b64encode(png).decode()]})
+assert r["kind"] == "reply" and isinstance(r["open_items"], list)
+for bad in ({"session": st_start["session"], "photos": ["data:image/png;base64,PHN2Zz4="]},  # an SVG, not a photo
+            {"session": st_start["session"], "photos": ["not base64!"]}):
+    try:
+        core.handle("bottles", bad)
+        raise AssertionError("bad photo accepted")
+    except core.HSError as e:
+        assert e.status == 400
+try:
+    core.handle("delete_everything", {})
+    raise AssertionError("unknown op accepted")
+except core.HSError:
+    pass
 
 print("API self-check ok")

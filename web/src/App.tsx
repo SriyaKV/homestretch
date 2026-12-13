@@ -56,7 +56,8 @@ function Main({ start, onExit }: { start: Started; onExit: (msg?: string) => voi
   }
   const onBottles = (r: Reply | null) => {
     setBottleResult(r)
-    if (r) api.openItems(session).then(setOpenItems).catch(ended)
+    if (r?.kind === 'reply' && r.open_items) setOpenItems(r.open_items)
+    else if (r) api.openItems(session).then(setOpenItems).catch(ended)
   }
 
   return (

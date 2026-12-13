@@ -23,8 +23,8 @@
   --green-soft: #e3f2e8;
   --focus: #0b6e75;
 
-  --display: 'Bricolage Grotesque Variable', 'Arial Narrow', system-ui, sans-serif;
-  --body: 'Atkinson Hyperlegible Next', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --display: 'Bricolage Grotesque Variable', 'Bricolage Grotesque', 'Arial Narrow', system-ui, sans-serif;
+  --body: 'Atkinson Hyperlegible Next', 'Atkinson Hyperlegible', system-ui, -apple-system, 'Segoe UI', sans-serif;
 
   --r-card: 18px;
   --r-btn: 12px;
@@ -41,6 +41,13 @@
 }
 
 * { box-sizing: border-box; }
+
+/* Inside Streamlit (web/streamlit_app.py) the site is mounted on <body>; Streamlit's own page stays hidden. */
+html.hs-streamlit, html.hs-streamlit body {
+  height: auto !important; min-height: 100%; overflow: auto !important; background: var(--bg) !important;
+  font-family: var(--body); font-size: 17px; line-height: 1.55; color: var(--ink);
+}
+html.hs-streamlit body > #root { display: none !important; }
 body { margin: 0; min-height: 100vh; }
 h1, h2, h3 { margin: 0; font-family: var(--display); font-weight: 700; line-height: 1.12; letter-spacing: -0.01em; }
 p { margin: 0; }
