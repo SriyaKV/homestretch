@@ -187,7 +187,9 @@ def plan_view(patient, inline_samples=False):
 
 def flag_view(x):
     title, tone = STICKERS.get(x.get("label"), (str(x.get("label") or "Note"), "info"))
-    return {"label": x.get("label"), "title": title, "tone": tone, "detail": plain(x.get("detail"))}
+    m = re.fullmatch(r"cab-(\d+)", str(x.get("cabinet_ref") or ""))
+    return {"label": x.get("label"), "title": title, "tone": tone, "detail": plain(x.get("detail")),
+            "photo": int(m.group(1)) if m else None}  # which checked photo it is about (1 = the first), if any
 
 
 def reply_view(sid, out):
@@ -202,6 +204,7 @@ def reply_view(sid, out):
     return {"kind": "reply", "id": rid, "tier": tier, "text": text.strip(), "sources": sources,
             "problems": [flag_view(x) for x in flags if x.get("label") != "ok"],
             "matches": [plain(x.get("detail")) for x in flags if x.get("label") == "ok"],
+            "cabinet": [v for v in map(flag_view, flags) if v["photo"]],  # one sticker per checked photo
             "by": f.get("by"), "fallback": str(f.get("by") or "").startswith("fallback")}
 
 
@@ -232,6 +235,14 @@ def run(sid, **kw):
         calls=len(out["usage"]), cached=sum(bool(u["cached"]) for u in out["usage"]),
         latency_s=round(time.monotonic() - t0, 2), cost_usd=round(sum(u["cost_usd"] for u in out["usage"]), 5))
     return reply_view(sid, out)
+
+
+def ai_status():
+    """Whether the model can be reached, as far as the server can tell without calling it. Never reveals the key."""
+    if MODEL == "mock":
+        return "mock"
+    key = os.environ.get("DEEPSEEK_API_KEY") or ""
+    return "ready" if key.startswith("sk-") and len(key) > 20 else "no_key"
 
 
 def session(sid):
@@ -345,7 +356,7 @@ def handle(op, p):
     """One request from the website, as an operation name and a JSON payload (the Streamlit host's door)."""
     p = p if isinstance(p, dict) else {}
     if op == "health":
-        return {"ok": True, "public": PUBLIC}
+        return {"ok": True, "public": PUBLIC, "ai": ai_status()}
     if op == "parents":
         return parents()
     if op == "start":

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { CalendarCheck, LogOut, MessageCircleQuestion, MessageSquareHeart, Phone, PhoneCall, Pill, X } from 'lucide-react'
 import { api, SessionEnded, type Plan, type Problem, type Reply, type Started } from './api'
 import { AskPage, type Turn } from './Ask'
-import { BottlesPage } from './Bottles'
+import { BottlesPage, type Checked } from './Bottles'
 import { Logo } from './Logo'
 import { Survey } from './Survey'
 import { TodayPage } from './Today'
@@ -33,6 +33,7 @@ function Main({ start, onExit }: { start: Started; onExit: (msg?: string) => voi
   const { session, plan, limits } = start
   const [tab, setTab] = useState<Tab>('bottles')
   const [bottleResult, setBottleResult] = useState<Reply | null>(null)
+  const [checked, setChecked] = useState<Checked[]>([])
   const [openItems, setOpenItems] = useState<Problem[]>([])
   const [thread, setThread] = useState<Turn[]>([])
   const [wrongReply, setWrongReply] = useState<Reply | null>(null)
@@ -54,7 +55,9 @@ function Main({ start, onExit }: { start: Started; onExit: (msg?: string) => voi
     setThread((t) => [...t, { role: 'assistant', reply }])
     return reply
   }
-  const onBottles = (r: Reply | null) => {
+  const onBottles = (r: Reply | null, shelf: Checked[]) => {
+    checked.forEach((p) => p.url.startsWith('blob:') && URL.revokeObjectURL(p.url))
+    setChecked(shelf)
     setBottleResult(r)
     if (r?.kind === 'reply' && r.open_items) setOpenItems(r.open_items)
     else if (r) api.openItems(session).then(setOpenItems).catch(ended)
@@ -98,12 +101,12 @@ function Main({ start, onExit }: { start: Started; onExit: (msg?: string) => voi
 
       <main className="main" id="main">
         {tab === 'bottles' && (
-          <BottlesPage session={session} plan={plan} limit={limits.photos} result={bottleResult}
+          <BottlesPage session={session} plan={plan} limit={limits.photos} result={bottleResult} checked={checked}
             onResult={onBottles} onNext={() => setTab('today')} onEnded={ended} />
         )}
         {tab === 'today' && (
           <TodayPage plan={plan} session={session} limit={limits.chars} wrongReply={wrongReply} openItems={openItems}
-            checked={bottleResult !== null} given={given} weights={weights}
+            checked={bottleResult?.kind === 'reply' && !bottleResult.fallback} given={given} weights={weights}
             onCheck={async (m) => { setWrongReply(await ask(m)) }}
             onGiven={(k) => setGiven((g) => ({ ...g, [k]: !g[k] }))}
             onWeight={(w) => setWeights((x) => [...x, w])} goBottles={() => setTab('bottles')} />

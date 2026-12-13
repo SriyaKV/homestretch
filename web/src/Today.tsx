@@ -3,6 +3,7 @@ import { ArrowRight, Check, Loader2, PhoneCall, Scale, Stethoscope } from 'lucid
 import type { Plan, Problem, Reply } from './api'
 import { PageHead } from './Bottles'
 import { ProblemList, ReplyCard, Sticker } from './Reply'
+import { MicButton } from './voice'
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 const SLOTS = ['Morning', 'Afternoon', 'Evening'] as const
@@ -13,6 +14,7 @@ function SomethingWrong({ plan, session, reply, onCheck, limit }: {
   const { she, him } = plan.pronouns
   const [said, setSaid] = useState('')
   const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState('')
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (!said.trim() || busy) return
@@ -24,19 +26,31 @@ function SomethingWrong({ plan, session, reply, onCheck, limit }: {
       <h2 id="wrong-title"><Stethoscope size={22} aria-hidden /> Something feels wrong?</h2>
       <p>Describe what you're seeing. HomeStretch checks it against {plan.pronouns.her} warning signs and tells you how urgent it is.</p>
       <form onSubmit={submit} className="wrong-form">
-        <input value={said} onChange={(e) => setSaid(e.target.value)} maxLength={limit}
-          placeholder={`${cap(she)}'s dizzy when ${she} stands up`} aria-label="Describe what you're seeing" />
+        <div className="input-mic">
+          <input value={said} onChange={(e) => setSaid(e.target.value)} maxLength={limit}
+            placeholder={`${cap(she)}'s dizzy when ${she} stands up`} aria-label="Describe what you're seeing" />
+          <MicButton onText={(t) => { setNote(''); setSaid(t.slice(0, limit)) }} onError={setNote} />
+        </div>
         <button className="btn btn-primary" disabled={!said.trim() || busy}>
           {busy ? <><Loader2 size={18} className="spin" aria-hidden /> Checking</> : 'Check this now'}
         </button>
       </form>
+      {note && <p className="mic-note" role="status">{note}</p>}
       {reply && !busy && <div className="wrong-reply" aria-live="polite"><ReplyCard reply={reply} session={session} them={him} /></div>}
     </section>
   )
 }
 
 function Organizer({ plan, given, onGiven }: { plan: Plan; given: Record<string, boolean>; onGiven: (k: string) => void }) {
+  const doses = SLOTS.flatMap((slot) => plan.medications.filter((m) => m.slots.includes(slot)).map((m) => `${slot}:${m.id}`))
+  const done = doses.filter((k) => given[k]).length
   return (
+    <>
+    <div className="dose-progress" role="progressbar" aria-valuemin={0} aria-valuemax={doses.length} aria-valuenow={done}
+      aria-label="Doses given today">
+      <div className="dose-progress-bar"><span style={{ width: `${doses.length ? (100 * done) / doses.length : 0}%` }} /></div>
+      <span className="dose-progress-text">{done === doses.length && done > 0 ? 'Every dose given today' : `${done} of ${doses.length} doses given today`}</span>
+    </div>
     <div className="organizer">
       {SLOTS.map((slot) => {
         const due = plan.medications.filter((m) => m.slots.includes(slot))
@@ -70,6 +84,28 @@ function Organizer({ plan, given, onGiven }: { plan: Plan; given: Record<string,
         )
       })}
     </div>
+    </>
+  )
+}
+
+/** A small line chart of the logged weights, so a jump is visible at a glance. */
+function Sparkline({ values }: { values: number[] }) {
+  if (values.length < 2) return null
+  const w = 220, h = 54, pad = 8
+  const lo = Math.min(...values) - 1, hi = Math.max(...values) + 1
+  const x = (i: number) => pad + (i * (w - 2 * pad)) / (values.length - 1)
+  const y = (v: number) => h - pad - ((v - lo) * (h - 2 * pad)) / (hi - lo)
+  const pts = values.map((v, i) => `${x(i)},${y(v)}`).join(' ')
+  const jump = values[values.length - 1] - values[values.length - 2] >= 3
+  return (
+    <svg className="spark" viewBox={`0 0 ${w} ${h}`} role="img"
+      aria-label={`Weights logged: ${values.map((v) => `${v.toFixed(1)} pounds`).join(', ')}`}>
+      <polyline points={pts} fill="none" stroke="var(--teal)" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+      {values.map((v, i) => (
+        <circle key={i} cx={x(i)} cy={y(v)} r={i === values.length - 1 ? 5 : 3.5}
+          fill={i === values.length - 1 && jump ? 'var(--red)' : 'var(--teal)'} stroke="#fff" strokeWidth="1.5" />
+      ))}
+    </svg>
   )
 }
 
@@ -100,6 +136,7 @@ function Weight({ plan, weights, onLog }: { plan: Plan; weights: number[]; onLog
         </label>
         <button className="btn btn-secondary" disabled={!val}>Log weight</button>
       </form>
+      <Sparkline values={weights} />
       {weights.length > 0 && (
         jump >= 3 && clinic ? (
           <div className="reply reply-urgent reply-tier-1">

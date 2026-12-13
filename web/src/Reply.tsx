@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
-import { AlertTriangle, Hourglass, Phone, PhoneCall, Siren, ThumbsDown, ThumbsUp } from 'lucide-react'
+import { AlertTriangle, CloudOff, Hourglass, Phone, PhoneCall, Siren, ThumbsDown, ThumbsUp } from 'lucide-react'
 import { api, type Problem, type Reply } from './api'
+import { ListenButton } from './voice'
 
 /** Model text as React text nodes: paragraphs, lists and **bold** only. Never HTML, so nothing in a reply can run. */
 export function RichText({ text }: { text: string }) {
@@ -41,11 +42,11 @@ export function Sticker({ tone, children, tilt = 0 }: { tone: Problem['tone']; c
   )
 }
 
-export function ProblemList({ problems }: { problems: Problem[] }) {
+export function ProblemList({ problems, slap = false }: { problems: Problem[]; slap?: boolean }) {
   return (
-    <ul className="problems">
+    <ul className={`problems ${slap ? 'slap-in' : ''}`}>
       {problems.map((p, i) => (
-        <li key={i} className={`problem problem-${p.tone}`}>
+        <li key={i} className={`problem problem-${p.tone}`} style={{ '--i': i } as React.CSSProperties}>
           <Sticker tone={p.tone} tilt={i % 2 ? 1.5 : -1.5}>{p.title}</Sticker>
           <span className="problem-detail">{p.detail}</span>
         </li>
@@ -85,6 +86,7 @@ export function Emergency({ text }: { text: string }) {
       <a className="btn btn-911" href="tel:911">
         <PhoneCall size={20} aria-hidden /> Call 911
       </a>
+      <div className="emergency-foot"><ListenButton text={`Call 911 now. ${text}`} /></div>
     </div>
   )
 }
@@ -100,6 +102,17 @@ export function ReplyCard({ reply, session, them, showProblems = false }:
     )
   }
   if (reply.tier === 3) return <Emergency text={reply.text || `Stay with ${them} until help arrives.`} />
+  if (reply.fallback) {
+    return (
+      <div className="reply reply-note reply-fallback" role="status">
+        <CloudOff size={20} aria-hidden />
+        <div>
+          <strong>HomeStretch couldn't check this right now.</strong>
+          <RichText text={reply.text} />
+        </div>
+      </div>
+    )
+  }
   const urgent = reply.tier === 1 || reply.tier === 2
   return (
     <div className={`reply ${urgent ? `reply-urgent reply-tier-${reply.tier}` : ''}`}>
@@ -112,7 +125,10 @@ export function ReplyCard({ reply, session, them, showProblems = false }:
       <RichText text={reply.text} />
       <div className="reply-foot">
         {reply.sources.length > 0 && <span className="sources">Sources: {reply.sources.join(', ')}</span>}
-        <Rate session={session} id={reply.id} />
+        <span className="reply-tools">
+          <ListenButton text={reply.text} />
+          <Rate session={session} id={reply.id} />
+        </span>
       </div>
     </div>
   )

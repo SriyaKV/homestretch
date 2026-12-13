@@ -3,17 +3,23 @@ import { ArrowRight, Loader2 } from 'lucide-react'
 import { api, type Parent, type Started } from './api'
 import { Logo } from './Logo'
 
-/** Three amber pharmacy bottles; the auxiliary stickers land on them one after another. */
+/** Three amber pharmacy bottles; the auxiliary stickers land on them one after another. Tap one to see why. */
 function Bottles() {
+  const [pick, setPick] = useState<number | null>(null)
   const bottles = [
-    { tone: 'stop', sticker: 'Stopped at discharge', name: 'Digoxin', dose: '0.125 mg', tilt: -6 },
-    { tone: 'caution', sticker: 'Dose changed', name: 'Lasix', dose: '40 mg', tilt: 4 },
-    { tone: 'ok', sticker: 'Matches the plan', name: 'Lisinopril', dose: '10 mg', tilt: -3 },
+    { tone: 'stop', sticker: 'Stopped at discharge', name: 'Digoxin', dose: '0.125 mg', tilt: -6,
+      why: 'The hospital stopped this one, but the old bottle is still in the cabinet. HomeStretch says to set it aside and ask the pharmacist.' },
+    { tone: 'caution', sticker: 'Dose changed', name: 'Lasix', dose: '40 mg', tilt: 4,
+      why: 'The discharge list has a new dose. The bottle at home still has the old one, so HomeStretch says which dose the plan wants.' },
+    { tone: 'ok', sticker: 'Matches the plan', name: 'Lisinopril', dose: '10 mg', tilt: -3,
+      why: 'Same medicine, same dose as the discharge list. Nothing to do.' },
   ]
   return (
-    <div className="hero-art" aria-hidden>
+    <div className="hero-art-wrap">
+    <div className="hero-art">
       {bottles.map((b, i) => (
-        <div key={i} className={`vial vial-${i}`}>
+        <button key={i} type="button" className={`vial vial-${i}`} aria-pressed={pick === i}
+          aria-label={`${b.name}: ${b.sticker}`} onClick={() => setPick(pick === i ? null : i)}>
           <div className="vial-cap" />
           <div className="vial-body">
             <div className="vial-label">
@@ -27,8 +33,12 @@ function Bottles() {
           <span className={`sticker sticker-${b.tone} vial-sticker`} style={{ '--tilt': `${b.tilt}deg`, '--i': i } as React.CSSProperties}>
             {b.sticker}
           </span>
-        </div>
+        </button>
       ))}
+    </div>
+    <p className="hero-why" aria-live="polite">
+      {pick === null ? 'Tap a bottle to see what its sticker means.' : <><strong>{bottles[pick].name}:</strong> {bottles[pick].why}</>}
+    </p>
     </div>
   )
 }
@@ -39,6 +49,7 @@ export function Welcome({ onStart }: { onStart: (s: Started) => void }) {
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [waking, setWaking] = useState(false)
+  const [ai, setAi] = useState<string>('')
 
   useEffect(() => {
     const slow = setTimeout(() => setWaking(true), 2500) // a free host may be asleep: say so instead of looking broken
@@ -46,6 +57,7 @@ export function Welcome({ onStart }: { onStart: (s: Started) => void }) {
       .then(setParents)
       .catch(() => setError("Can't reach HomeStretch right now. Please try again in a minute."))
       .finally(() => { clearTimeout(slow); setWaking(false) })
+    api.health().then((h) => setAi(h.ai ?? '')).catch(() => {})
     return () => clearTimeout(slow)
   }, [])
 
@@ -120,6 +132,11 @@ export function Welcome({ onStart }: { onStart: (s: Started) => void }) {
         {error && <p className="form-error" role="alert">{error}</p>}
       </section>
 
+      {ai === 'no_key' && (
+        <p className="ai-off" role="status">
+          The AI isn't connected yet: the host has no API key, so answers will only give the plan's phone numbers.
+        </p>
+      )}
       <footer className="disclaimer">
         A class project (INFO 7375, Northeastern University). Every parent here is made up: please don't type real
         health information. Not medical advice. In an emergency, call 911.

@@ -81,7 +81,7 @@ class Survey(BaseModel):
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "public": PUBLIC, "model": MODEL}
+    return {"ok": True, "public": PUBLIC, "model": MODEL, "ai": core.ai_status()}
 
 
 @app.get("/api/parents")

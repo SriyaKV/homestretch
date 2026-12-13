@@ -1,14 +1,44 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRight, Camera, Check, ChevronDown, CircleCheck, ImagePlus, RotateCcw, X } from 'lucide-react'
-import { api, type Plan, type Reply } from './api'
-import { ProblemList, ReplyCard } from './Reply'
+import { api, type Plan, type Problem, type Reply } from './api'
+import { ProblemList, ReplyCard, Sticker } from './Reply'
 import { Working } from './Working'
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+export type Checked = { url: string; caption: string }
 
-export function BottlesPage({ session, plan, limit, result, onResult, onNext, onEnded }: {
-  session: string; plan: Plan; limit: number; result: Reply | null
-  onResult: (r: Reply | null) => void; onNext: () => void; onEnded: (e: unknown) => void
+/** The checked photos laid out like a cabinet shelf, each with the sticker the check gave it. Tap one for details. */
+function Cabinet({ photos, stickers }: { photos: Checked[]; stickers: Problem[] }) {
+  const [open, setOpen] = useState<number | null>(null)
+  const byPhoto = new Map(stickers.map((s) => [s.photo!, s]))
+  const shown = photos.map((p, i) => ({ ...p, n: i + 1, s: byPhoto.get(i + 1) })).filter((p) => p.s)
+  if (!shown.length) return null
+  const sel = shown.find((p) => p.n === open)
+  return (
+    <section className="block cabinet" aria-label="Your bottles, one sticker each">
+      <h3 className="block-title">Your bottles</h3>
+      <ul className="cabinet-grid slap-in">
+        {shown.map((p, i) => (
+          <li key={p.n} style={{ '--i': i } as React.CSSProperties}>
+            <button className={`bottle bottle-${p.s!.tone}`} aria-pressed={open === p.n} onClick={() => setOpen(open === p.n ? null : p.n)}>
+              <img src={api.url(p.url)} alt={`Photo ${p.n}: ${p.caption}`} />
+              <Sticker tone={p.s!.tone} tilt={i % 2 ? 2 : -2}>{p.s!.title}</Sticker>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {sel && (
+        <p className={`cabinet-detail cabinet-${sel.s!.tone}`} aria-live="polite">
+          <strong>Photo {sel.n}:</strong> {sel.s!.detail.replace(/\s*\(photo \d+\)/i, '')}
+        </p>
+      )}
+    </section>
+  )
+}
+
+export function BottlesPage({ session, plan, limit, result, checked, onResult, onNext, onEnded }: {
+  session: string; plan: Plan; limit: number; result: Reply | null; checked: Checked[]
+  onResult: (r: Reply | null, checked: Checked[]) => void; onNext: () => void; onEnded: (e: unknown) => void
 }) {
   const { her, him } = plan.pronouns
   const [picked, setPicked] = useState<Set<number>>(new Set())
@@ -30,11 +60,18 @@ export function BottlesPage({ session, plan, limit, result, onResult, onNext, on
   const check = async () => {
     if (total > limit) { setError(`Up to ${limit} photos at a time.`); return }
     setBusy(true); setError('')
+    const order = [...picked].sort((a, b) => a - b)
+    // The same order the server numbers them in: sample photos first, then the visitor's own
+    const shelf: Checked[] = [
+      ...order.map((i) => ({ url: plan.samples[i].url, caption: plan.samples[i].caption })),
+      ...files.map((f, i) => ({ url: URL.createObjectURL(f), caption: `Your photo ${i + 1}` })),
+    ]
     try {
-      onResult(await api.bottles(session, [...picked].sort((a, b) => a - b), files))
+      onResult(await api.bottles(session, order, files), shelf)
       setPicked(new Set()); setFiles([])
       window.scrollTo({ top: 0, behavior: 'smooth' })
     } catch (e) {
+      shelf.forEach((p) => p.url.startsWith('blob:') && URL.revokeObjectURL(p.url))
       setError((e as Error).message); onEnded(e)
     } finally {
       setBusy(false)
@@ -51,20 +88,36 @@ export function BottlesPage({ session, plan, limit, result, onResult, onNext, on
   }
 
   if (result) {
+    const failed = result.kind !== 'reply' || result.fallback
     const ok = result.kind === 'reply' ? result.matches : []
     const problems = result.kind === 'reply' ? result.problems : []
+    const stickers = result.kind === 'reply' ? result.cabinet ?? [] : []
+    const missing = problems.filter((p) => !p.photo)
+    const sub = failed ? 'Nothing was checked, so nothing below is a result.'
+      : problems.length
+        ? `${problems.length} thing${problems.length > 1 ? 's' : ''} to sort out${ok.length ? `, and ${ok.length} bottle${ok.length > 1 ? 's' : ''} match the plan` : ''}.`
+        : ok.length ? `Every bottle matches ${her} plan.` : 'No medicines could be read from these photos.'
     return (
       <div className="page">
-        <PageHead title="What the check found"
-          sub={result.kind !== 'reply' ? '' : problems.length
-            ? `${problems.length} thing${problems.length > 1 ? 's' : ''} to sort out${ok.length ? `, and ${ok.length} bottle${ok.length > 1 ? 's' : ''} match the plan` : ''}.`
-            : `Every bottle matches ${her} plan.`} />
-        {problems.length > 0 && <ProblemList problems={problems} />}
+        <PageHead title={failed ? "The check couldn't run" : 'What the check found'} sub={sub} />
+        {!failed && (
+          <div className="tally" aria-hidden>
+            <span className="tally-item tally-stop"><strong>{problems.length}</strong> to sort out</span>
+            <span className="tally-item tally-ok"><strong>{ok.length}</strong> match the plan</span>
+          </div>
+        )}
+        {!failed && <Cabinet photos={checked} stickers={stickers} />}
+        {!failed && (stickers.length ? missing : problems).length > 0 && (
+          <section className="block">
+            {stickers.length > 0 && <h3 className="block-title">Not in the cabinet</h3>}
+            <ProblemList problems={stickers.length ? missing : problems} slap />
+          </section>
+        )}
         <section className="block">
-          <h3 className="block-title">What to do</h3>
+          <h3 className="block-title">{failed ? 'What you can do now' : 'What to do'}</h3>
           <ReplyCard reply={result} session={session} them={him} />
         </section>
-        {ok.length > 0 && (
+        {!failed && ok.length > 0 && stickers.length === 0 && (
           <details className="matches">
             <summary>
               <CircleCheck size={19} aria-hidden /> {ok.length} bottle{ok.length > 1 ? 's' : ''} match{ok.length === 1 ? 'es' : ''} the plan
@@ -74,12 +127,14 @@ export function BottlesPage({ session, plan, limit, result, onResult, onNext, on
           </details>
         )}
         <div className="actions">
-          <button className="btn btn-primary btn-wide" onClick={onNext}>
-            Next: {her} plan for today <ArrowRight size={18} aria-hidden />
-          </button>
-          <button className="btn btn-quiet" onClick={() => onResult(null)}>
-            <RotateCcw size={17} aria-hidden /> Check other bottles
-          </button>
+          {failed
+            ? <button className="btn btn-primary btn-wide" onClick={() => onResult(null, [])}><RotateCcw size={17} aria-hidden /> Try again</button>
+            : <button className="btn btn-primary btn-wide" onClick={onNext}>Next: {her} plan for today <ArrowRight size={18} aria-hidden /></button>}
+          {!failed && (
+            <button className="btn btn-quiet" onClick={() => onResult(null, [])}>
+              <RotateCcw size={17} aria-hidden /> Check other bottles
+            </button>
+          )}
         </div>
       </div>
     )

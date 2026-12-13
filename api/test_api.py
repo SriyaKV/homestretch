@@ -77,4 +77,16 @@ try:
 except core.HSError:
     pass
 
+assert core.handle("health", {})["ai"] == "mock"
+assert "cabinet" in r, "bottle replies carry one sticker per photo"
+saved_model, saved_key = core.MODEL, os.environ.pop("DEEPSEEK_API_KEY", None)
+core.MODEL = "deepseek-flash"
+assert core.ai_status() == "no_key", "a missing key is reported, so the team can tell why answers fall back"
+os.environ["DEEPSEEK_API_KEY"] = "paste-the-key-here"
+assert core.ai_status() == "no_key", "a placeholder key is not a key"
+core.MODEL = saved_model
+os.environ.pop("DEEPSEEK_API_KEY")
+if saved_key:
+    os.environ["DEEPSEEK_API_KEY"] = saved_key
+
 print("API self-check ok")

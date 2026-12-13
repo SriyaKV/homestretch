@@ -4,7 +4,7 @@
 const BASE = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '')
 
 export type Tone = 'stop' | 'caution' | 'info' | 'ok'
-export type Problem = { label: string; title: string; tone: Tone; detail: string }
+export type Problem = { label: string; title: string; tone: Tone; detail: string; photo?: number | null }
 
 export type Reply =
   | {
@@ -18,6 +18,7 @@ export type Reply =
       by: string
       fallback: boolean
       open_items?: Problem[]
+      cabinet?: Problem[]
     }
   | { kind: 'error' | 'limit'; text: string }
 
@@ -99,8 +100,11 @@ const dataUrl = (b: Blob) => new Promise<string>((ok, fail) => {
   r.readAsDataURL(b)
 })
 
+export type Health = { ok: boolean; ai?: 'ready' | 'no_key' | 'mock' }
+
 export const api = {
-  url: (path: string) => (path.startsWith('data:') ? path : BASE + path),
+  url: (path: string) => (path.startsWith('data:') || path.startsWith('blob:') ? path : BASE + path),
+  health: () => (channel ? viaChannel<Health>('health', {}) : call<Health>('/api/health')),
   parents: () => (channel ? viaChannel<Parent[]>('parents', {}) : call<Parent[]>('/api/parents')),
   start: (by: { code?: string; patient?: string }) =>
     channel ? viaChannel<Started>('start', by) : call<Started>('/api/start', json(by)),

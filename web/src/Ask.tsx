@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import { ArrowUp, Loader2 } from 'lucide-react'
 import type { Plan, Reply } from './api'
 import { ReplyCard } from './Reply'
+import { MicButton } from './voice'
 
 export type Turn = { role: 'user'; text: string } | { role: 'assistant'; reply: Reply }
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
@@ -12,6 +13,7 @@ export function AskPage({ plan, session, thread, limit, onAsk }: {
   const { she, him, her } = plan.pronouns
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState('')
   const end = useRef<HTMLDivElement>(null)
   const box = useRef<HTMLTextAreaElement>(null)
   const starters = [
@@ -60,10 +62,10 @@ export function AskPage({ plan, session, thread, limit, onAsk }: {
             <div className="thinking"><Loader2 size={18} className="spin" aria-hidden /> Checking {her} plan and the drug labels…</div>
           </div>
         )}
-        {thread.length <= 2 && !busy && (
+        {!busy && starters.some((s) => !thread.some((t) => t.role === 'user' && t.text === s)) && (
           <div className="starters">
-            <p className="muted">Try one of these:</p>
-            {starters.map((s) => (
+            <p className="muted">{thread.length ? 'Ask something else:' : 'Try one of these:'}</p>
+            {starters.filter((s) => !thread.some((t) => t.role === 'user' && t.text === s)).map((s) => (
               <button key={s} className="starter" onClick={() => send(s)} disabled={busy}>{s}</button>
             ))}
           </div>
@@ -71,10 +73,12 @@ export function AskPage({ plan, session, thread, limit, onAsk }: {
         <div ref={end} className="thread-end" />
       </div>
 
+      {note && <p className="mic-note" role="status">{note}</p>}
       <form className="composer" onSubmit={submit}>
         <textarea ref={box} rows={1} value={msg} maxLength={limit} onChange={(e) => setMsg(e.target.value)} onKeyDown={enter}
           placeholder={`Ask a question about ${her} care`} aria-label="Your question" />
         {msg.length > limit - 80 && <span className="count-left">{limit - msg.length}</span>}
+        <MicButton onText={(t) => { setNote(''); setMsg(t.slice(0, limit)) }} onError={setNote} />
         <button className="send" disabled={!msg.trim() || busy} aria-label="Send">
           <ArrowUp size={20} strokeWidth={2.5} />
         </button>
